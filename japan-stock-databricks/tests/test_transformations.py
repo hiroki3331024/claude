@@ -115,7 +115,9 @@ class TestDataQuality:
         data = [
             (date(2024, 1, 5), "7203", None, 100000.0),
         ]
-        df = spark.createDataFrame(data, ["trade_date", "code", "close", "volume"])
+        # close が None のみの列は型を推論できないため、スキーマを明示する
+        schema = "trade_date date, code string, close double, volume double"
+        df = spark.createDataFrame(data, schema)
         null_count = df.filter(F.col("close").isNull()).count()
         assert null_count == 1
 
