@@ -1,0 +1,27 @@
+# 日次パイプライン(J-Quants → Bronze → Silver → Gold)
+# compute を指定しないタスクはサーバーレスで動く(Free Edition はサーバーレスのみ)
+resources:
+  jobs:
+    daily_pipeline:
+      name: japan_stock_daily_pipeline
+      description: J-Quants → Bronze → Silver → Gold の日次パイプライン
+      schedule:
+        # 平日の朝 7:00(日本時間)
+        quartz_cron_expression: "0 0 7 ? * MON-FRI"
+        timezone_id: Asia/Tokyo
+      max_concurrent_runs: 1
+      parameters:
+        - name: catalog
+          default: ${var.catalog}
+        - name: schema_suffix
+          default: ${var.schema_suffix}
+      tasks:
+        - task_key: run_pipeline
+          description: 初回ロードか増分ロードかを判定して実行
+          notebook_task:
+            notebook_path: ../notebooks/03_run_pipeline.py
+          timeout_seconds: 7200
+          max_retries: 1
+          min_retry_interval_millis: 300000
+      tags:
+        project: japan-stock-databricks

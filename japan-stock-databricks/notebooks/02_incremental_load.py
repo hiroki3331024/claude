@@ -5,10 +5,13 @@
 # MAGIC Databricks Workflow から日次で呼び出すことを想定しています。
 
 # COMMAND ----------
+import os
 import sys
-sys.path.insert(0, "/Workspace/Repos/<your-repo-path>/japan-stock-databricks")
+
+sys.path.insert(0, os.path.abspath(".."))
 
 from datetime import datetime
+from src.common.runtime import init_runtime, get_api_key, table_name
 from src.common.utils import get_logger, get_yesterday
 from src.ingestion.jquants_client import JQuantsClient
 from src.bronze.load_bronze import BronzeLoader
@@ -18,13 +21,9 @@ from src.gold.build_gold import GoldBuilder
 
 logger = get_logger("02_incremental_load")
 
-try:
-    email    = dbutils.secrets.get(scope="jquants", key="email")
-    password = dbutils.secrets.get(scope="jquants", key="password")
-except Exception:
-    import os
-    email    = os.environ["JQUANTS_EMAIL"]
-    password = os.environ["JQUANTS_PASSWORD"]
+cfg = init_runtime(spark, dbutils)
+TARGET_CODES = cfg["jquants"]["target_codes"]
+RAW_PATH = cfg["databricks"]["raw_data_path"]
 
 # COMMAND ----------
 # MAGIC %md ## 1. 前回最終ロード日を確認
@@ -34,7 +33,7 @@ def get_last_loaded_date(spark) -> str:
     """Bronze テーブルから最後に取り込まれた Date を取得"""
     try:
         row = spark.sql(
-            "SELECT MAX(Date) as max_date FROM main.bronze_stocks.daily_quotes"
+            f"SELECT MAX(Date) as max_date FROM {table_name(cfg, 'bronze', 'daily_quotes')}"
         ).first()
         return row["max_date"] if row["max_date"] else None
     except Exception:
@@ -61,20 +60,21 @@ if date_from > date_to:
 # MAGIC %md ## 2. 株価データ取得 → Bronze
 
 # COMMAND ----------
-client = JQuantsClient(email=email, password=password)
+client = JQuantsClient(api_key=get_api_key(dbutils))
 bronze_loader = BronzeLoader(spark)
-RAW_PATH = "/dbfs/raw/japan_stocks/prices"
+ingestion_date = datetime.now().strftime("%Y-%m-%d")
 
-quotes = client.get_prices_daily_quotes(date_from=date_from, date_to=date_to)
-logger.info(f"Fetched {len(quotes)} records from API")
+total = 0
+for code in TARGET_CODES:
+    quotes = client.get_prices_daily_quotes(code=code, date_from=date_from, date_to=date_to)
+    logger.info(f"{code}: fetched {len(quotes)} records")
+    if not quotes:
+        continue
+    raw_file = client.save_raw_json(quotes, "prices", f"{code}_{ingestion_date}", RAW_PATH)
+    total += bronze_loader.load_prices_from_json(raw_file, ingestion_date=ingestion_date)
 
-if quotes:
-    partition_key = date_from.replace("-", "")
-    raw_file = client.save_raw_json(quotes, "prices", partition_key, RAW_PATH)
-    n = bronze_loader.load_prices_from_json(raw_file)
-    logger.info(f"Bronze MERGE: {n} records")
-else:
-    logger.warning("No price data returned from API (holiday or market closed)")
+if total == 0:
+    logger.warning("No price data returned from API (holiday, market closed, or plan delay)")
 
 # COMMAND ----------
 # MAGIC %md ## 3. 銘柄情報更新（週次相当 — 月曜のみ更新）
@@ -82,7 +82,7 @@ else:
 # COMMAND ----------
 today = datetime.now()
 if today.weekday() == 0:  # 月曜
-    listed = client.get_listed_info()
+    listed = [r for code in TARGET_CODES for r in client.get_listed_info(code=code)]
     bronze_loader.load_listed_info(listed)
     logger.info(f"Listed info refreshed: {len(listed)} stocks")
 
@@ -111,4 +111,4 @@ gold_builder = GoldBuilder(spark)
 gold_builder.build_all()
 
 logger.info("=== Incremental Load Complete ===")
-print(f"✅ Incremental load done: {date_from} → {date_to}  ({len(quotes)} records)")
+print(f"✅ Incremental load done: {date_from} → {date_to}  ({total} records)")
