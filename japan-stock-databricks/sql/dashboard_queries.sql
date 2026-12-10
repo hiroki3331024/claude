@@ -5,14 +5,14 @@
 
 -- ▼ Widget 1: マーケットサマリー (KPI カード)
 SELECT
-  (SELECT MAX(trade_date) FROM main.gold_stocks.stock_with_master) AS latest_date,
+  (SELECT MAX(trade_date) FROM workspace.gold_stocks.stock_with_master) AS latest_date,
   COUNT(DISTINCT code)                                              AS total_stocks,
   ROUND(AVG(return_1d), 3)                                         AS market_avg_return_1d,
   COUNT(CASE WHEN return_1d > 0 THEN 1 END)                        AS advancing_stocks,
   COUNT(CASE WHEN return_1d < 0 THEN 1 END)                        AS declining_stocks,
   ROUND(SUM(turnover_value) / 1e12, 2)                             AS total_turnover_t_jpy
-FROM main.gold_stocks.stock_with_master
-WHERE trade_date = (SELECT MAX(trade_date) FROM main.gold_stocks.stock_with_master);
+FROM workspace.gold_stocks.stock_with_master
+WHERE trade_date = (SELECT MAX(trade_date) FROM workspace.gold_stocks.stock_with_master);
 
 
 -- ▼ Widget 2: セクター別リターン (棒グラフ)
@@ -21,8 +21,8 @@ SELECT
   ROUND(avg_return_1d, 3)  AS return_1d,
   ROUND(avg_return_5d, 3)  AS return_5d,
   ROUND(total_turnover / 1e9, 1) AS turnover_b_jpy
-FROM main.gold_stocks.sector_summary
-WHERE trade_date = (SELECT MAX(trade_date) FROM main.gold_stocks.sector_summary)
+FROM workspace.gold_stocks.sector_summary
+WHERE trade_date = (SELECT MAX(trade_date) FROM workspace.gold_stocks.sector_summary)
 ORDER BY return_1d DESC;
 
 
@@ -37,7 +37,7 @@ SELECT
   ma25,
   ma75,
   volume
-FROM main.gold_stocks.stock_with_master
+FROM workspace.gold_stocks.stock_with_master
 WHERE code = '{{stock_code}}'
   AND trade_date >= date_add(current_date(), -365)
 ORDER BY trade_date;
@@ -53,8 +53,8 @@ SELECT
   ROUND(return_1d, 2) AS return_1d_pct,
   ROUND(volume / 1e6, 1) AS volume_m,
   ROUND(volatility_20d, 2) AS volatility_20d
-FROM main.gold_stocks.stock_with_master
-WHERE trade_date = (SELECT MAX(trade_date) FROM main.gold_stocks.stock_with_master)
+FROM workspace.gold_stocks.stock_with_master
+WHERE trade_date = (SELECT MAX(trade_date) FROM workspace.gold_stocks.stock_with_master)
   AND return_1d IS NOT NULL
 ORDER BY return_1d DESC
 LIMIT 20;
@@ -68,8 +68,8 @@ SELECT
   ROUND(return_5d, 2)       AS return_5d,
   ROUND(volatility_20d, 2)  AS volatility_20d,
   ROUND(turnover_value / 1e6, 1) AS turnover_m_jpy
-FROM main.gold_stocks.stock_with_master
-WHERE trade_date = (SELECT MAX(trade_date) FROM main.gold_stocks.stock_with_master)
+FROM workspace.gold_stocks.stock_with_master
+WHERE trade_date = (SELECT MAX(trade_date) FROM workspace.gold_stocks.stock_with_master)
   AND return_5d IS NOT NULL
   AND volatility_20d IS NOT NULL
   AND turnover_value > 1e8  -- 出来高フィルタ
@@ -82,7 +82,7 @@ SELECT
   trade_date,
   market_name,
   ROUND(SUM(turnover_value) / 1e12, 3) AS total_turnover_t_jpy
-FROM main.gold_stocks.stock_with_master
+FROM workspace.gold_stocks.stock_with_master
 WHERE trade_date >= date_add(current_date(), -90)
 GROUP BY trade_date, market_name
 ORDER BY trade_date, market_name;
@@ -115,5 +115,5 @@ SELECT
   s.dist_from_high_52w,
   s.dist_from_low_52w,
   s.volume_ma5
-FROM main.gold_stocks.stock_with_master s
+FROM workspace.gold_stocks.stock_with_master s
 WHERE s.trade_date >= date_add(current_date(), -730)  -- 直近2年

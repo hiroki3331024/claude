@@ -7,7 +7,7 @@ SELECT
   Date AS trade_date,
   COUNT(*) AS record_count,
   COUNT(DISTINCT Code) AS stock_count
-FROM main.bronze_stocks.daily_quotes
+FROM workspace.bronze_stocks.daily_quotes
 GROUP BY Date
 ORDER BY Date DESC
 LIMIT 30;
@@ -22,7 +22,7 @@ WITH date_series AS (
 ),
 trading_dates AS (
   SELECT DISTINCT CAST(Date AS DATE) AS trade_date
-  FROM main.bronze_stocks.daily_quotes
+  FROM workspace.bronze_stocks.daily_quotes
 )
 SELECT
   cal_date,
@@ -47,17 +47,17 @@ SELECT
   return_5d,
   volatility_20d,
   volume
-FROM main.gold_stocks.stock_with_master
-WHERE trade_date = (SELECT MAX(trade_date) FROM main.gold_stocks.stock_with_master)
+FROM workspace.gold_stocks.stock_with_master
+WHERE trade_date = (SELECT MAX(trade_date) FROM workspace.gold_stocks.stock_with_master)
 ORDER BY ABS(return_1d) DESC
 LIMIT 50;
 
 -- 4. セクター別パフォーマンス (直近5営業日平均)
 WITH recent AS (
   SELECT *
-  FROM main.gold_stocks.sector_summary
+  FROM workspace.gold_stocks.sector_summary
   WHERE trade_date >= date_add(
-    (SELECT MAX(trade_date) FROM main.gold_stocks.sector_summary), -7
+    (SELECT MAX(trade_date) FROM workspace.gold_stocks.sector_summary), -7
   )
 )
 SELECT
@@ -73,8 +73,8 @@ ORDER BY avg_daily_return DESC;
 -- 5. リターン上位・下位 (本日)
 (
   SELECT 'TOP' AS rank_type, code, company_name, close, return_1d, volume
-  FROM main.gold_stocks.stock_with_master
-  WHERE trade_date = (SELECT MAX(trade_date) FROM main.gold_stocks.stock_with_master)
+  FROM workspace.gold_stocks.stock_with_master
+  WHERE trade_date = (SELECT MAX(trade_date) FROM workspace.gold_stocks.stock_with_master)
     AND return_1d IS NOT NULL
   ORDER BY return_1d DESC
   LIMIT 10
@@ -82,8 +82,8 @@ ORDER BY avg_daily_return DESC;
 UNION ALL
 (
   SELECT 'BOTTOM' AS rank_type, code, company_name, close, return_1d, volume
-  FROM main.gold_stocks.stock_with_master
-  WHERE trade_date = (SELECT MAX(trade_date) FROM main.gold_stocks.stock_with_master)
+  FROM workspace.gold_stocks.stock_with_master
+  WHERE trade_date = (SELECT MAX(trade_date) FROM workspace.gold_stocks.stock_with_master)
     AND return_1d IS NOT NULL
   ORDER BY return_1d ASC
   LIMIT 10
@@ -96,6 +96,6 @@ SELECT
   CASE WHEN passed THEN '✅ PASS' ELSE '❌ FAIL' END AS status,
   detail,
   checked_at
-FROM main.silver_stocks.dq_log
+FROM workspace.silver_stocks.dq_log
 WHERE checked_at >= date_add(current_timestamp(), -1)
 ORDER BY checked_at DESC, table_name, check_name;

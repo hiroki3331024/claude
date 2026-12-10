@@ -1,16 +1,35 @@
+# ${VAR} / ${VAR:-default} は環境変数で置き換わる。
+# ジョブ実行時は、ノートブックがジョブのパラメーター(catalog、schema_suffix)を
+# 環境変数 JSD_CATALOG、JSD_SCHEMA_SUFFIX に入れてから読み込む。
+
 jquants:
-  base_url: "https://api.jquants.com/v1"
-  email: "${JQUANTS_EMAIL}"
-  password: "${JQUANTS_PASSWORD}"
-  initial_load_years: 3
+  # J-Quants API V2。認証は APIキー(x-api-key ヘッダー)。
+  # APIキーは Databricks Secrets(scope: jquants, key: api_key)か、
+  # 環境変数 JQUANTS_API_KEY で渡す。ここには書かない。
+  base_url: "https://api.jquants.com/v2"
+  api_key: "${JQUANTS_API_KEY}"
+  # Free プランの上限は 5 リクエスト/分。間隔を空けて呼ぶ。
+  min_request_interval_seconds: 12.5
+  # Free プランで取得できる期間は要確認(フェーズ1で実レスポンスを見て調整する)
+  initial_load_years: 2
+  # 対象銘柄(要件定義では 5〜10 銘柄から始める)。仮の銘柄なので差し替えてよい。
+  target_codes:
+    - "7203"   # トヨタ自動車
+    - "6758"   # ソニーグループ
+    - "9984"   # ソフトバンクグループ
+    - "8306"   # 三菱UFJフィナンシャル・グループ
+    - "6861"   # キーエンス
 
 databricks:
-  catalog: "main"
-  schema_bronze: "bronze_stocks"
-  schema_silver: "silver_stocks"
-  schema_gold: "gold_stocks"
-  checkpoint_base: "/dbfs/checkpoints/japan_stocks"
-  raw_data_path: "/dbfs/raw/japan_stocks"
+  # Free Edition の既定カタログは workspace
+  catalog: "${JSD_CATALOG:-workspace}"
+  # dev ターゲットでは "_dev" が付き、本番のスキーマと分かれる
+  schema_bronze: "bronze_stocks${JSD_SCHEMA_SUFFIX:-}"
+  schema_silver: "silver_stocks${JSD_SCHEMA_SUFFIX:-}"
+  schema_gold: "gold_stocks${JSD_SCHEMA_SUFFIX:-}"
+  # 生 JSON の置き場所(Unity Catalog の Volume)。DBFS ルートは使わない。
+  raw_volume: "raw"
+  raw_data_path: "/Volumes/${JSD_CATALOG:-workspace}/bronze_stocks${JSD_SCHEMA_SUFFIX:-}/raw"
 
 pipeline:
   batch_size: 50

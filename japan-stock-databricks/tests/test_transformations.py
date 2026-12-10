@@ -1,9 +1,12 @@
-"""変換ロジックのユニットテスト (pytest + pyspark)"""
-import pytest
+"""Spark を使う変換ロジックのテスト(pyspark がない環境ではスキップ)"""
 from datetime import date
-from unittest.mock import MagicMock, patch
-from pyspark.sql import SparkSession
-from pyspark.sql import functions as F
+
+import pytest
+
+pytest.importorskip("pyspark")
+
+from pyspark.sql import SparkSession  # noqa: E402
+from pyspark.sql import functions as F  # noqa: E402
 
 
 @pytest.fixture(scope="session")
@@ -12,49 +15,8 @@ def spark():
         SparkSession.builder
         .master("local[2]")
         .appName("test_japan_stocks")
-        .config("spark.sql.extensions", "io.delta.sql.DeltaSparkSessionExtension")
-        .config("spark.sql.catalog.spark_catalog", "org.apache.spark.sql.delta.catalog.DeltaCatalog")
         .getOrCreate()
     )
-
-
-# ── JQuantsClient ─────────────────────────────────────────────────────────
-
-class TestJQuantsClient:
-    def test_date_format_normalization(self):
-        """ハイフン付き日付を YYYYMMDD 形式に変換することを確認"""
-        from src.ingestion.jquants_client import JQuantsClient
-        with patch.object(JQuantsClient, "_get", return_value={"daily_quotes": []}) as mock_get:
-            client = JQuantsClient(email="test@example.com", password="pass")
-            client._id_token = "dummy"
-            client._token_expires_at = float("inf")
-            client.get_prices_daily_quotes(date_from="2024-01-01", date_to="2024-01-31")
-            _, kwargs = mock_get.call_args
-            params = kwargs.get("params", mock_get.call_args[0][1] if len(mock_get.call_args[0]) > 1 else {})
-            assert params.get("from") == "20240101"
-            assert params.get("to") == "20240131"
-
-
-# ── Common Utils ──────────────────────────────────────────────────────────
-
-class TestUtils:
-    def test_date_range(self):
-        from src.common.utils import date_range
-        r = date_range("2024-01-01", "2024-01-05")
-        assert r == ["2024-01-01", "2024-01-02", "2024-01-03", "2024-01-04", "2024-01-05"]
-
-    def test_date_range_single(self):
-        from src.common.utils import date_range
-        r = date_range("2024-03-15", "2024-03-15")
-        assert r == ["2024-03-15"]
-
-    def test_resolve_env_vars(self):
-        import os
-        from src.common.utils import _resolve_env_vars
-        os.environ["TEST_VAR_XYZ"] = "hello"
-        assert _resolve_env_vars("${TEST_VAR_XYZ}") == "hello"
-        assert _resolve_env_vars("plain") == "plain"
-        assert _resolve_env_vars({"k": "${TEST_VAR_XYZ}"}) == {"k": "hello"}
 
 
 # ── Silver 変換 ────────────────────────────────────────────────────────────
@@ -153,7 +115,9 @@ class TestDataQuality:
         data = [
             (date(2024, 1, 5), "7203", None, 100000.0),
         ]
-        df = spark.createDataFrame(data, ["trade_date", "code", "close", "volume"])
+        # close が None のみの列は型を推論できないため、スキーマを明示する
+        schema = "trade_date date, code string, close double, volume double"
+        df = spark.createDataFrame(data, schema)
         null_count = df.filter(F.col("close").isNull()).count()
         assert null_count == 1
 

@@ -4,8 +4,10 @@ import time
 import functools
 from datetime import datetime, timedelta
 from typing import Any, Callable, Optional
-import yaml
 import os
+import re
+
+import yaml
 
 
 def get_logger(name: str) -> logging.Logger:
@@ -32,10 +34,22 @@ def load_config(config_path: Optional[str] = None) -> dict:
     return _resolve_env_vars(raw)
 
 
+_ENV_PATTERN = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}")
+
+
 def _resolve_env_vars(obj: Any) -> Any:
-    if isinstance(obj, str) and obj.startswith("${") and obj.endswith("}"):
-        key = obj[2:-1]
-        return os.environ.get(key, obj)
+    """文字列中の ${VAR} / ${VAR:-default} を環境変数で置き換える
+
+    - 環境変数が未設定で default もない場合は、元の文字列のまま残す
+    - dict / list は再帰的に処理する
+    """
+    if isinstance(obj, str):
+        def _sub(m: "re.Match") -> str:
+            key, default = m.group(1), m.group(2)
+            if key in os.environ:
+                return os.environ[key]
+            return default if default is not None else m.group(0)
+        return _ENV_PATTERN.sub(_sub, obj)
     if isinstance(obj, dict):
         return {k: _resolve_env_vars(v) for k, v in obj.items()}
     if isinstance(obj, list):
